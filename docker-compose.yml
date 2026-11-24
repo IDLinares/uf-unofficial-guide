@@ -1,0 +1,25 @@
+services:
+  backend:
+    build:
+      context: . # Dockerfile is at the repo root
+      dockerfile: Dockerfile
+    ports:
+      - '8000:8000' # host:container
+    env_file:
+      - .env # Injects GROQ_API_KEY into the container
+    volumes:
+      - chroma_data:/app/chroma_db # Persistent vector store (explained below)
+    restart: unless-stopped
+
+  # frontend:
+  #   build:
+  #     context: ./frontend
+  #     dockerfile: Dockerfile
+  #   ports:
+  #     - '3000:80' # App available at localhost:3000 on host
+  #   depends_on:
+  #     - backend # Waits for backend to start first
+  #   restart: unless-stopped
+
+volumes:
+  chroma_data: # Named volume managed by Docker
