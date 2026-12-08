@@ -2,7 +2,7 @@ import gradio as gr
 from ingest import load_documents, chunk_text
 from retriever import embed_and_store, retrieve, get_collection
 from generator import generate_response
-from memory import build_retrieval_query
+from memory import condense_query
 
 # ---------------------------------------------------------------------------
 # Ingestion — runs once on startup
@@ -45,7 +45,7 @@ def run_ingestion():
 def chat(message, history):
     if not message.strip():
         return ""
-    retrieval_query = build_retrieval_query(message, history)
+    retrieval_query = condense_query(message, history)
     retrieved = retrieve(retrieval_query)
     return generate_response(message, retrieved, history)
 

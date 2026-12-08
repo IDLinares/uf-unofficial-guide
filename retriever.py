@@ -61,17 +61,20 @@ def embed_and_store(chunks: list[dict]) -> None:
     print(f"Stored {_collection.count()} total chunks in the vector database.")
 
 
-def retrieve(query: str, n_results: int = N_RESULTS) -> list[dict]:
+def retrieve(query: str, n_results: int = N_RESULTS, verbose: bool = True) -> list[dict]:
     """
     Find the most relevant chunks for a user's question.
 
     Uses ChromaDB cosine similarity search. Returns up to n_results chunk
     dicts, each with:
-        text     – raw chunk text (without the prepended context prefix)
-        source   – source URL or doc title
-        section  – nearest section heading in the parent document
-        distance – cosine distance (lower = more similar)
+        text      – raw chunk text (without the prepended context prefix)
+        source    – source URL or doc title
+        filename  – source file in docs-clean/ (used as the eval ground-truth key)
+        section   – nearest section heading in the parent document
+        doc_title – title of the parent document
+        distance  – cosine distance (lower = more similar)
 
+    Set verbose=False to suppress the per-chunk printout (used by batch evals).
     Returns an empty list if the collection has no data yet.
     """
     if _collection.count() == 0:
@@ -92,48 +95,24 @@ def retrieve(query: str, n_results: int = N_RESULTS) -> list[dict]:
         chunk = {
             "text": meta.get("raw_text", doc),
             "source": meta["source"],
+            "filename": meta.get("filename"),
             "section": meta["section"],
             "doc_title": meta["doc_title"],
             "distance": dist,
         }
-        print(
-            f"  [dist: {dist:.3f}] [{meta['section']}] "
-            f"({meta['source']})\n  {chunk['text'][:500]}...\n"
-        )
+        if verbose:
+            print(
+                f"  [dist: {dist:.3f}] [{meta['section']}] "
+                f"({meta['source']})\n  {chunk['text'][:500]}...\n"
+            )
         chunks.append(chunk)
 
     return chunks
 
 
 # ---------------------------------------------------------------------------
-# Evaluation — tests from the Evaluation Plan in planning.md
-# ---------------------------------------------------------------------------
-
-EVAL_QUESTIONS = [
-    "What are some free or cheap things to do in Gainesville?",
-    "Are there any outdoor activities within 2 miles of campus?",
-    "Is the Cade Museum a good place for kids?",
-    "Is there a place to see Broadway performances around UF?",
-    "Can I walk to the beach from campus?",
-]
-
-
-def run_eval() -> None:
-    """Print top-k retrieval results for each evaluation question."""
-    print("\n" + "=" * 70)
-    print("RETRIEVAL EVALUATION")
-    print("=" * 70)
-    for i, question in enumerate(EVAL_QUESTIONS, 1):
-        print(f"\nQ{i}: {question}")
-        print("-" * 60)
-        chunks = retrieve(question)
-        if not chunks:
-            print("  (no results — collection is empty)")
-    print("=" * 70)
-
-
-# ---------------------------------------------------------------------------
 # Entry point
+# The evaluation suite lives in eval/ (run: python -m eval.run_pipeline).
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
@@ -142,4 +121,3 @@ if __name__ == "__main__":
     docs = load_documents()
     chunks = chunk_text(docs)
     embed_and_store(chunks)
-    run_eval()

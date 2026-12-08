@@ -78,24 +78,8 @@ def generate_response(query: str, retrieved_chunks: list[dict],
 
 
 # ---------------------------------------------------------------------------
-# Evaluation — runs all 5 planning.md questions then opens an interactive REPL
+# Interactive REPL. The evaluation suite lives in eval/ (python -m eval.run_pipeline).
 # ---------------------------------------------------------------------------
-
-def run_eval() -> None:
-    """Run every evaluation question and print the generated response."""
-    from retriever import EVAL_QUESTIONS, retrieve
-
-    print("\n" + "=" * 70)
-    print("GENERATION EVALUATION")
-    print("=" * 70)
-    for i, question in enumerate(EVAL_QUESTIONS, 1):
-        print(f"\nQ{i}: {question}")
-        print("-" * 60)
-        chunks = retrieve(question)
-        answer = generate_response(question, chunks)
-        print(answer)
-    print("\n" + "=" * 70)
-
 
 def interactive() -> None:
     """Simple REPL: type a query, see the grounded response. Empty input quits."""
@@ -119,5 +103,4 @@ def interactive() -> None:
 # ---------------------------------------------------------------------------
 
 if __name__ == "__main__":
-    run_eval()
     interactive()

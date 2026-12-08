@@ -78,16 +78,42 @@ To further enforce grounding, retrieved chunks with a distance threshold > 1 are
 
 ---
 
+## Conversational Memory
+
+Follow-up questions are handled by **query condensing**. On every turn after the first, a small LLM (`openai/gpt-oss-20b`) rewrites the latest message plus the last 2 exchanges into one standalone search query, which is used for retrieval (e.g. "what about for kids?" after a museum question becomes "museums for kids in Gainesville"). The generator still answers the user's original message and sees only the last 3 exchanges. If the rewrite fails, the system falls back to concatenating recent user messages. Rewrites are logged to the server console. Settings are in `config.py`; see `ARCHITECTURE.md` for the reasoning and trade-offs. In an A/B against the old concatenation method on 5 multi-turn test conversations, condensing raised pass rate from 0.60 to 1.00 with no fallbacks (details under System Evaluation).
+
+---
+
 ## System Evaluation
 
-The RAG pipeline was evaluated against a set of curated test questions to determine retrieval quality and response accuracy.
+The RAG pipeline is evaluated against a hand-curated golden set of **25 questions** (`eval/questions.yaml`): 5 categories x 5 questions covering single-fact lookups, lists, multi-source synthesis, out-of-scope questions the system must decline, and multi-turn follow-ups. Scoring is automatic (no LLM judge): document-level retrieval metrics (hit@5, MRR, recall@5), expected-answer-element coverage, and decline detection. See `ARCHITECTURE.md` for the full metric definitions.
 
-| Question                                                   | System Response (Summarized)                                                    | Retrieval Quality | Response Accuracy  |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------- | ------------------ |
-| What are some free or cheap things to do in Gainesville?   | Harn Museum, Disc Golf, Theater of Memory, Regal Cinemas $1 movies...           | Relevant          | Accurate           |
-| Are there any outdoor activities within 2 miles of campus? | Depot Park, Gainesville-Hawthorne State Trail Lake Alice, UF Bat Houses         | Relevant          | Partially Accurate |
-| Is the Cade Museum a good place for kids?                  | Yes, offers interactive exhibits                                                | Relevant          | Accurate           |
-| Is there a place to see Broadway performances around UF?   | Curtis C. Phillips Center for Performing Arts, Hippodrome Theater, and Constans | Relevant          | Accurate           |
-| Can I walk to the beach from campus?                       | Provided context does not mention a beach.                                      | Off-target        | Correct Rejection  |
+**Results (query rewriter on, one run, known-failure question excluded, n=24):**
 
-_(Note: The partial accuracy in Q2 is a known limitation of using a small top-k=5 retrieval on a widely distributed list of activities.)_
+| Category     | n   | Pass rate | Hit@5 | MRR  | Recall@5 |
+| ------------ | --- | --------- | ----- | ---- | -------- |
+| single_fact  | 5   | 0.60      | 1.00  | 1.00 | 1.00     |
+| list         | 5   | 0.60      | 1.00  | 0.87 | 0.90     |
+| multi_source | 5   | 0.40      | 1.00  | 0.73 | 0.67     |
+| out_of_scope | 4   | 1.00      | n/a   | n/a  | n/a      |
+| multi_turn   | 5   | 1.00      | 1.00  | 0.80 | 0.90     |
+| **overall**  | 24  | 0.71      | 1.00  | 0.85 | 0.87     |
+
+**Memory A/B (rewriter vs. the old concatenation method):** the rewriter raised multi-turn pass rate from 0.60 to 1.00 and hit@5 from 0.80 to 1.00. Single-turn categories use the same retrieval path in both runs, so their differences (up to 0.20) are generation noise, not signal.
+
+**How to read these numbers:**
+
+- **Retrieval is strong, generation is the weak point.** The right document was retrieved for every question in the headline set (hit@5 = 1.00; the known-failure beach question is the one miss), so most failures come from the answer: incomplete lists, or items the keyword labels did not anticipate (the "eat cheap" question is a valid, grounded answer scored 0/4).
+- **Known failure (excluded from the table):** "Can I walk to the beach from campus?" The sources only give the distance from Gainesville in general (about 75 miles), so the ideal answer is a caveated one. The system refuses flatly instead.
+- **Date awareness:** asked whether the Florida Museum is open "right now", the system reports it is closed and expected to reopen in 2026 but does not note that it may already be open, since the generator has no date.
+- **Caveats:** one run per configuration, a non-deterministic generator, and only 5 questions per category. This shows direction, not statistical significance. Repeat runs and RAGAS generation metrics (faithfulness, answer relevancy) are planned.
+
+**Reproduce:**
+
+```bash
+python -m eval.run_pipeline                 # rewriter on
+python -m eval.run_pipeline --no-rewrite    # old memory method
+python -m eval.report <rewrite.json> --vs <norewrite.json>
+```
+
+Raw outputs and the full A/B report are in `eval/results/`.
